@@ -30,7 +30,7 @@ Statut : **DRAFT**, demandé par Xylofutur le 9 novembre 2026, hors périmètre 
 ## Mise en page du badge
 
 - A4 portrait, impression sur une seule face, deux plis : horizontal à mi-hauteur, puis vertical à mi-largeur. Quatre volets A6 ; aucun texte ne franchit un pli.
-- **Révisé le 30 novembre 2026 (Apolline Oswald, Xylofutur, croquis à l'appui) :** chaque volet est lu à travers la fenêtre du porte-badge (8 × 12,2 cm). Tout le contenu d'un volet tient dans une fenêtre de 7,5 × 10,35 cm : 1,5 cm à gauche et à droite du volet (3 cm de part et d'autre du pli vertical), 3 cm du bord de la feuille (haut du volet une fois plié) et 1,5 cm du pli horizontal. Rien ne s'imprime hors des quatre fenêtres : **ni repère de coupe ni repère de pli**, la feuille n'est pas découpée. Le bandeau de type s'arrête aux bords de la fenêtre.
+- **Révisé le 30 novembre 2026 (Apolline Oswald, Xylofutur, croquis à l'appui) :** chaque volet est lu à travers la fenêtre du porte-badge (8 × 12,2 cm). Tout le contenu d'un volet tient dans une fenêtre de 7,5 × 11,2 cm : 1,5 cm à gauche et à droite du volet (3 cm de part et d'autre du pli vertical), 2,5 cm du bord de la feuille (haut du volet une fois plié) et 1,2 cm du pli horizontal. Les marges haute et basse, d'abord de 3 et 1,5 cm, ont été réduites le même jour par Mathieu pour que le programme de l'édition garde le nom de tous ses intervenants. Rien ne s'imprime hors des quatre fenêtres : **ni repère de coupe ni repère de pli**, la feuille n'est pas découpée. Le bandeau de type s'arrête aux bords de la fenêtre.
 - Moitié haute : les deux volets portent la même face d'identité (logo, nom, entreprise, fonction, bandeau de type, QR code en bas à gauche et sa légende). L'annotation de lien du PDF n'est posée que sur un QR, pour que le jeton ne soit écrit qu'une fois dans le fichier (NF-55).
 - Moitié basse, tournée de 180 degrés : programme sur un volet ; sur l'autre, « Mes rendez-vous » (heure, vis-à-vis, table ou stand, entreprise), dans l'ordre de la journée, puis le plan du lieu s'il reste au moins 70 points de hauteur.
 - Le bandeau de type (participant, intervenant, exposant) prend la couleur d'accent de l'édition ; texte en contraste AA minimum.
@@ -38,7 +38,7 @@ Statut : **DRAFT**, demandé par Xylofutur le 9 novembre 2026, hors périmètre 
 - QR code de 28 mm de côté au moins, niveau de correction M, zone de silence de 4 modules, noir sur blanc. URL courte par construction : `PUBLIC_URL` + chemin + jeton.
 - Texte long : le nom et l'entreprise se réduisent par paliers puis se tronquent avec points de suspension ; un test couvre un nom de 40 caractères.
 - Le programme est celui des séquences et interventions publiées de l'édition (même source que E8). Si le programme dépasse la place, il se réduit puis se coupe avec la mention « Programme complet dans l'application ».
-- Polices et logos : fichiers du site (logo des JIB en vectoriel, SVG ou PDF, à fournir). Aucune valeur de couleur en dur hors des tokens de `07-design.md`.
+- Polices et logos : fichiers du site. Logo : « La Journée de l'innovation de la filière bois » en bordeaux, celui des e-mails (fourni par Xylofutur le 26 novembre, remplacé sur le badge le 30 novembre ; l'ancien logo « 2ème Édition » n'est plus utilisé). Aucune valeur de couleur en dur hors des tokens de `07-design.md`.
 
 ## I. Intégration
 

@@ -15,11 +15,12 @@ const PAGE = { width: 595.28, height: 841.89 };
 const MID = PAGE.width / 2;
 const HALF = PAGE.height / 2;
 // Window of each face, requested by Xylofutur on 30 November 2026 for the badge holders (opening of 8 x 12.2 cm): 1.5 cm on each side
-// of a face, 3 cm from the edge of the sheet (top of the face once folded) and 1.5 cm from the horizontal fold. Nothing is printed
-// outside the four windows: no crop or fold marks, the sheet is not cut.
+// of a face, 2.5 cm from the edge of the sheet (top of the face once folded) and 1.2 cm from the horizontal fold, 7.5 x 11.2 cm in all.
+// The edge and fold margins were first 3 and 1.5 cm, reduced the same day so that the program of the edition keeps its speakers.
+// Nothing is printed outside the four windows: no crop or fold marks, the sheet is not cut.
 const SIDE_MARGIN = 15 * MM;
-const EDGE_MARGIN = 30 * MM;
-const FOLD_MARGIN = 15 * MM;
+const EDGE_MARGIN = 25 * MM;
+const FOLD_MARGIN = 12 * MM;
 // The two faces of a half sheet, window to window.
 const PANELS = [{ x0: SIDE_MARGIN, x1: MID - SIDE_MARGIN }, { x0: MID + SIDE_MARGIN, x1: PAGE.width - SIDE_MARGIN }];
 const inner = (panel) => ({ x: panel.x0, width: panel.x1 - panel.x0 });
@@ -30,7 +31,7 @@ const QR_SIDE = 28.5 * MM; // symbol only, quiet zone excluded: just above the 2
 const NAME_MAX = 80;
 const COMPANY_MAX = 120;
 const JOB_MAX = 120;
-const LOGO_WIDTH = 90;
+const LOGO_WIDTH = 130; // text-only logo, 0.31 as high as wide
 const BAND_HEIGHT = 26;
 // From the most comfortable to the smallest: all three step down together until the text fits between the logo and the band.
 const NAME_SIZES = [26, 24, 21, 18, 16, 14];
@@ -122,10 +123,10 @@ function drawProgram(doc, panel, oy, { edition, program, measure }) {
   const { x, width } = inner(panel);
   const { top, bottom } = boxOf(oy);
   doc.font('Display').fontSize(12).fillColor(COLORS.title).text('PROGRAMME', x, top, { lineBreak: false });
-  doc.font('Helvetica-Bold').fontSize(8).fillColor(COLORS.ink).text(printable(edition.title), x, top + 20, { width, height: 10, ellipsis: true, lineBreak: false });
-  doc.font('Helvetica').fontSize(7.5).fillColor(COLORS.muted).text(dayLine(edition), x, top + 32, { width, height: 10, ellipsis: true, lineBreak: false });
+  doc.font('Helvetica-Bold').fontSize(8).fillColor(COLORS.ink).text(printable(edition.title), x, top + 17, { width, height: 10, ellipsis: true, lineBreak: false });
+  doc.font('Helvetica').fontSize(7.5).fillColor(COLORS.muted).text(dayLine(edition), x, top + 28, { width, height: 10, ellipsis: true, lineBreak: false });
 
-  const boxTop = top + 50;
+  const boxTop = top + 44;
   const laid = layoutProgram({ sessions: program?.sessions ?? [], notes: program?.notes ?? [], measure, width, height: bottom - boxTop });
   let y = boxTop;
   for (const row of laid.rows) {
