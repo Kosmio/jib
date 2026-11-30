@@ -4,6 +4,8 @@ const { clip, printable, wrap } = require('./text');
 
 const CUT_MENTION = 'Programme complet dans l’application';
 const TITLE_MAX = 140;
+// The names of the speakers of a sequence are all printed: eight names already make 150 characters (Nouvelle-Aquitaine 2026).
+const SPEAKERS_MAX = 400;
 // From the most comfortable to the smallest: the program shrinks first, then loses its speakers, then is cut (12-badges.md).
 const LEVELS = [
   { size: 8, speakers: true },
@@ -40,7 +42,7 @@ function layoutProgram({ sessions, notes, measure, width, height, timeWidth = 24
   const lay = ({ size, speakers }) =>
     rows.map((row) => {
       const titleLines = wrap(clip(row.title, TITLE_MAX), size, textWidth, (text, fontSize) => measure(text, fontSize, true));
-      const speakerLines = speakers && row.speakers ? wrap(clip(row.speakers, TITLE_MAX), size, textWidth, (text, fontSize) => measure(text, fontSize, false)) : [];
+      const speakerLines = speakers && row.speakers ? wrap(clip(row.speakers, SPEAKERS_MAX), size, textWidth, (text, fontSize) => measure(text, fontSize, false)) : [];
       return { time: row.time, titleLines, speakerLines, height: (titleLines.length + speakerLines.length) * size * LEADING + size * GAP };
     });
   const total = (laid) => laid.reduce((sum, row) => sum + row.height, 0);

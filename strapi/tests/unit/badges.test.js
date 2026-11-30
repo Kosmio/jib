@@ -363,11 +363,11 @@ const MM = 72 / 25.4;
 const A4 = { width: 595.28, height: 841.89 };
 const MID = A4.width / 2;
 const HALF = A4.height / 2; // pli horizontal : identité au-dessus, programme et rendez-vous (à l’envers) en dessous
-// Fenêtres des porte-badges (Xylofutur, 30 novembre 2026) : 1,5 cm de part et d'autre de chaque volet, 3 cm du bord de la feuille,
-// 1,5 cm du pli horizontal. Rien ne s'imprime hors des quatre fenêtres.
+// Fenêtres des porte-badges (Xylofutur, 30 novembre 2026) : 1,5 cm de part et d'autre de chaque volet, 2,5 cm du bord de la feuille,
+// 1,2 cm du pli horizontal. Rien ne s'imprime hors des quatre fenêtres.
 const SIDE_MARGIN = 15 * MM;
-const EDGE_MARGIN = 30 * MM;
-const FOLD_MARGIN = 15 * MM;
+const EDGE_MARGIN = 25 * MM;
+const FOLD_MARGIN = 12 * MM;
 const WINDOW_X = [[SIDE_MARGIN, MID - SIDE_MARGIN], [MID + SIDE_MARGIN, A4.width - SIDE_MARGIN]];
 const WINDOW_Y = [[EDGE_MARGIN, HALF - FOLD_MARGIN], [HALF + FOLD_MARGIN, A4.height - EDGE_MARGIN]];
 const within = (from, to, [low, high], slack = 0.5) => from >= low - slack && to <= high + slack;
@@ -603,6 +603,36 @@ describe('buildBadgesPdf : rien ne déborde de son volet (T-66, pli en quatre)',
       const program = words.filter((word) => word.y0 >= HALF - 0.5 && word.x0 >= MID - 0.5);
       assert.ok(program.length > 50, 'programme lu');
       assert.ok(program.some((word) => word.text === 'PROGRAMME'));
+    });
+  });
+
+  it('un programme de la taille de l’édition Nouvelle-Aquitaine 2026 garde le nom de ses intervenants, en entier', async () => {
+    // Même forme que le programme publié le 30 novembre 2026 : 11 séquences, nombre d'intervenants et longueur de leurs noms ; noms fictifs.
+    const pool = ['Camille Durand-Lafon', 'Bastien Lagardère', 'Inès Castaing', 'Mathis Lagrange', 'Hélène Marques', 'Jean Ducasse', 'Odile Tastet'];
+    const speakers = (lengths) => lengths.map((length, index) => ({ name: pool[index % pool.length].padEnd(length, 'e').slice(0, length) }));
+    const sessions = [
+      ['9h15', 'Ouverture et Conférence d’introduction', [13]],
+      ['9h45', 'Foret en transition', [10, 13, 14, 16, 17, 18, 18]],
+      ['10h45', 'Pause et B2B', []],
+      ['11h15', 'Process, datas et IA', [13, 13, 13, 15, 15, 17, 18]],
+      ['12h30', 'Cocktail déjeunatoire & B2B', []],
+      ['14h00', 'Valorisation des coproduits et diversification', [12, 14, 14, 17]],
+      ['14h45', 'La place de l’arbre et du bois en ville', [8, 11, 17, 20]],
+      ['15h30', 'Pause et B2B', []],
+      ['16h00', 'Construire en bois', [12, 15, 16, 17, 18, 19, 19, 20]],
+      ['17h30', 'Remise du prix coup de coeur du PRCB (Prix Regional de la Construction Bois)', []],
+    ].map(([start, title, lengths]) => ({ start, title, speakers: speakers(lengths) }));
+    const pdf = await buildBadgesPdf({ badges: [badge(1)], edition: EDITION, program: { sessions, notes: ['Cocktail et B2B'] } });
+    await withFiles(pdf, ({ file }) => {
+      const [words] = pdfWords(file);
+      expectInsidePage([words], 'verso, programme de l’édition');
+      const text = wordsOf(words);
+      assert.ok(!text.includes('Programme complet dans l’application'), 'programme entier');
+      for (const name of ['Castaing', 'Lagrange,', 'Marques']) assert.ok(text.includes(name), `intervenant « ${name} » absent`);
+      // « Construire en bois » : huit noms, environ 150 caractères, tous imprimés sans « … ».
+      assert.ok(text.includes('Camille Durand-Lafon'), 'huitième et dernier intervenant de « Construire en bois »');
+      const cut = words.filter((word) => word.y0 >= HALF - 0.5 && word.text.endsWith('…'));
+      assert.equal(cut.length, 0, `noms coupés : ${cut.map((word) => word.text).join(' ')}`);
     });
   });
 
