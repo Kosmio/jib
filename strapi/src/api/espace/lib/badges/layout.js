@@ -12,22 +12,31 @@ const MM = 72 / 25.4;
 // Upper half: two A6 faces, both with the name and the QR code, so that the badge reads whichever face shows. Lower half: the program and
 // the meetings of the bearer, printed upside down so that they read upright once the sheet is folded over its middle.
 const PAGE = { width: 595.28, height: 841.89 };
-const MARGIN = 10 * MM; // printer margin of a desk printer (D-13)
-const PAD = 14;
 const MID = PAGE.width / 2;
 const HALF = PAGE.height / 2;
-const TRIM = { left: MARGIN, right: PAGE.width - MARGIN, top: MARGIN, bottom: PAGE.height - MARGIN };
-// The two faces of a half sheet, from the printer margin to the vertical fold.
-const PANELS = [{ x0: TRIM.left, x1: MID }, { x0: MID, x1: TRIM.right }];
-const inner = (panel) => ({ x: panel.x0 + PAD, width: panel.x1 - panel.x0 - 2 * PAD });
-// Content box of a half sheet whose top edge is at `oy`: the printer margin above, the horizontal fold below.
-const boxOf = (oy) => ({ top: oy + TRIM.top + 10, bottom: oy + HALF - PAD });
-const QR_SIDE = 30 * MM; // symbol only, quiet zone excluded: above the 28 mm minimum
+// Window of each face, requested by Xylofutur on 30 November 2026 for the badge holders (opening of 8 x 12.2 cm): 1.5 cm on each side
+// of a face, 3 cm from the edge of the sheet (top of the face once folded) and 1.5 cm from the horizontal fold. Nothing is printed
+// outside the four windows: no crop or fold marks, the sheet is not cut.
+const SIDE_MARGIN = 15 * MM;
+const EDGE_MARGIN = 30 * MM;
+const FOLD_MARGIN = 15 * MM;
+// The two faces of a half sheet, window to window.
+const PANELS = [{ x0: SIDE_MARGIN, x1: MID - SIDE_MARGIN }, { x0: MID + SIDE_MARGIN, x1: PAGE.width - SIDE_MARGIN }];
+const inner = (panel) => ({ x: panel.x0, width: panel.x1 - panel.x0 });
+// Window of a half sheet whose outer edge is at `oy`: the edge margin above, the fold margin below. The lower half is drawn upright
+// from `oy = HALF` and then turned by 180 degrees, which brings this top edge to the bottom edge of the sheet.
+const boxOf = (oy) => ({ top: oy + EDGE_MARGIN, bottom: oy + HALF - FOLD_MARGIN });
+const QR_SIDE = 28.5 * MM; // symbol only, quiet zone excluded: just above the 28 mm minimum, to leave room to the text
 const NAME_MAX = 80;
 const COMPANY_MAX = 120;
 const JOB_MAX = 120;
-const LOGO_WIDTH = 110;
-const BAND_HEIGHT = 30;
+const LOGO_WIDTH = 90;
+const BAND_HEIGHT = 26;
+// From the most comfortable to the smallest: all three step down together until the text fits between the logo and the band.
+const NAME_SIZES = [26, 24, 21, 18, 16, 14];
+const COMPANY_SIZES = [14, 13, 12, 10, 9];
+const JOB_SIZES = [10.5, 10, 9, 8];
+const LINE = 1.18;
 const QR_CAPTION = 'Scannez le code pour ouvrir ma carte';
 const MEETING_SIZE = 8.5;
 const MEETING_ROW = 2 * MEETING_SIZE * 1.22 + 5;
@@ -47,21 +56,6 @@ const dayLine = (edition) => {
   const label = day && !Number.isNaN(day.getTime()) ? dayFormat({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(day) : '';
   return printable([label, edition.city].filter(Boolean).join(', '));
 };
-
-/** Crop marks at the four corners and fold marks at the middle of each side: short ticks in the margin, outside the area that is cut. */
-function drawMarks(doc) {
-  doc.save().lineWidth(0.4).strokeColor(COLORS.muted);
-  for (const x of [TRIM.left, TRIM.right]) {
-    for (const [y, dy] of [[TRIM.top, -1], [TRIM.bottom, 1]]) {
-      doc.moveTo(x, y + dy * 4).lineTo(x, y + dy * 14).stroke();
-      doc.moveTo(x + (x === TRIM.left ? -4 : 4), y).lineTo(x + (x === TRIM.left ? -14 : 14), y).stroke();
-    }
-  }
-  doc.dash(2, { space: 2 });
-  for (const [from, to] of [[TRIM.top - 14, TRIM.top - 4], [TRIM.bottom + 4, TRIM.bottom + 14]]) doc.moveTo(MID, from).lineTo(MID, to).stroke();
-  for (const [from, to] of [[TRIM.left - 14, TRIM.left - 4], [TRIM.right + 4, TRIM.right + 14]]) doc.moveTo(from, HALF).lineTo(to, HALF).stroke();
-  doc.restore();
-}
 
 /** Vector QR code: dark modules as rectangles, with an explicit white quiet zone of 4 modules around the symbol. */
 function drawQr(doc, matrix, { x, y, side }) {
@@ -93,30 +87,33 @@ function drawIdentity(doc, panel, { badge, accent, qr, logo, measure, link }) {
     doc.font('Helvetica').fontSize(8).fillColor(COLORS.muted).text(line, captionX, qrY + (QR_SIDE - captionLines.length * 10) / 2 + index * 10, { lineBreak: false }),
   );
 
-  const bandTop = qrY - quiet - 12 - BAND_HEIGHT;
+  const bandTop = qrY - quiet - 10 - BAND_HEIGHT;
   doc.rect(panel.x0, bandTop, panel.x1 - panel.x0, BAND_HEIGHT).fill(accent);
   const label = bandLabel(badge.type);
   let labelSize = 13;
   doc.font('Display');
-  while (labelSize > 8 && doc.fontSize(labelSize).widthOfString(label) > width) labelSize -= 1;
+  while (labelSize > 8 && doc.fontSize(labelSize).widthOfString(label) > width - 16) labelSize -= 1;
   doc.fontSize(labelSize).fillColor(COLORS.white).text(label, panel.x0, bandTop + (BAND_HEIGHT - labelSize) / 2 + 1, { width: panel.x1 - panel.x0, align: 'center', lineBreak: false });
 
-  const name = fitText({ text: `${badge.firstName ?? ''} ${badge.lastName ?? ''}`, measure: (text, size) => measure(text, size, true), sizes: [30, 27, 24, 21, 18, 15], width, maxLines: 2, maxChars: NAME_MAX });
-  const company = fitText({ text: badge.company, measure: (text, size) => measure(text, size, true), sizes: [15, 13, 12, 10], width, maxLines: 2, maxChars: COMPANY_MAX });
-  const job = fitText({ text: badge.jobTitle, measure: (text, size) => measure(text, size, false), sizes: [11, 10, 9], width, maxLines: 2, maxChars: JOB_MAX });
-  const blocks = [
-    { block: name, font: 'Helvetica-Bold', color: COLORS.ink, before: 0 },
-    { block: company, font: 'Helvetica-Bold', color: COLORS.title, before: 10 },
-    { block: job, font: 'Helvetica', color: COLORS.muted, before: 5 },
-  ].filter(({ block }) => block.lines.length);
-  const heightOf = ({ block, before }) => before + block.lines.length * block.size * 1.18;
-  // Centred between the logo and the band ; the sizes above make the tallest text fit that zone.
-  const zone = { top: logoBottom + 14, bottom: bandTop - 10 };
-  let y = Math.max(zone.top, zone.top + (zone.bottom - zone.top - blocks.reduce((sum, item) => sum + heightOf(item), 0)) / 2);
+  // Centred between the logo and the band ; the sizes step down together until the three blocks fit that zone.
+  const zone = { top: logoBottom + 10, bottom: bandTop - 10 };
+  const heightOf = ({ block, before }) => before + block.lines.length * block.size * LINE;
+  const fit = (sizes, step) => sizes.slice(Math.min(step, sizes.length - 1));
+  const layoutAt = (step) =>
+    [
+      { block: fitText({ text: `${badge.firstName ?? ''} ${badge.lastName ?? ''}`, measure: (text, size) => measure(text, size, true), sizes: fit(NAME_SIZES, step), width, maxLines: 2, maxChars: NAME_MAX }), font: 'Helvetica-Bold', color: COLORS.ink, before: 0 },
+      { block: fitText({ text: badge.company, measure: (text, size) => measure(text, size, true), sizes: fit(COMPANY_SIZES, step), width, maxLines: 2, maxChars: COMPANY_MAX }), font: 'Helvetica-Bold', color: COLORS.title, before: 8 },
+      { block: fitText({ text: badge.jobTitle, measure: (text, size) => measure(text, size, false), sizes: fit(JOB_SIZES, step), width, maxLines: 2, maxChars: JOB_MAX }), font: 'Helvetica', color: COLORS.muted, before: 4 },
+    ].filter(({ block }) => block.lines.length);
+  const total = (blocks) => blocks.reduce((sum, item) => sum + heightOf(item), 0);
+  const steps = Math.max(NAME_SIZES.length, COMPANY_SIZES.length, JOB_SIZES.length);
+  let blocks = layoutAt(0);
+  for (let step = 1; step < steps && total(blocks) > zone.bottom - zone.top; step += 1) blocks = layoutAt(step);
+  let y = Math.max(zone.top, zone.top + (zone.bottom - zone.top - total(blocks)) / 2);
   for (const item of blocks) {
     y += item.before;
-    item.block.lines.forEach((line, index) => doc.font(item.font).fontSize(item.block.size).fillColor(item.color).text(line, x, y + index * item.block.size * 1.18, { lineBreak: false }));
-    y += item.block.lines.length * item.block.size * 1.18;
+    item.block.lines.forEach((line, index) => doc.font(item.font).fontSize(item.block.size).fillColor(item.color).text(line, x, y + index * item.block.size * LINE, { lineBreak: false }));
+    y += item.block.lines.length * item.block.size * LINE;
   }
 }
 
@@ -152,13 +149,15 @@ function drawMeetings(doc, panel, oy, { meetings, printedOn, plan, measure }) {
   const { x, width } = inner(panel);
   const { top, bottom } = boxOf(oy);
   doc.font('Display').fontSize(12).fillColor(COLORS.title).text('MES RENDEZ-VOUS', x, top, { lineBreak: false });
-  doc.font('Helvetica').fontSize(7.5).fillColor(COLORS.muted).text(printable(`Confirmés au ${printedOn}. Agenda à jour dans l’application.`), x, top + 20, { width, height: 10, ellipsis: true, lineBreak: false });
+  const notice = wrap(printable(`Confirmés au ${printedOn}. Agenda à jour dans l’application.`), 7.5, width, (text, size) => measure(text, size, false)).slice(0, 2);
+  notice.forEach((line, index) => doc.font('Helvetica').fontSize(7.5).fillColor(COLORS.muted).text(line, x, top + 20 + index * 10, { lineBreak: false }));
 
   const oneLine = (text, bold, lineWidth) => fitText({ text, measure: (value, size) => measure(value, size, bold), sizes: [MEETING_SIZE], width: lineWidth, maxLines: 1 }).lines[0] ?? '';
-  let y = top + 40;
+  let y = top + 30 + notice.length * 10;
   if (!meetings.length) {
-    doc.font('Helvetica').fontSize(MEETING_SIZE).fillColor(COLORS.ink).text('Aucun rendez-vous confirmé à l’impression de ce badge.', x, y, { lineBreak: false });
-    y += MEETING_ROW;
+    const lines = wrap('Aucun rendez-vous confirmé à l’impression de ce badge.', MEETING_SIZE, width, (text, size) => measure(text, size, false));
+    lines.forEach((line, index) => doc.font('Helvetica').fontSize(MEETING_SIZE).fillColor(COLORS.ink).text(line, x, y + index * MEETING_SIZE * 1.22, { lineBreak: false }));
+    y += MEETING_ROW + (lines.length - 1) * MEETING_SIZE * 1.22;
   } else {
     const room = Math.max(1, Math.floor((bottom - y) / MEETING_ROW));
     const shown = meetings.length > room ? meetings.slice(0, room - 1) : meetings;
@@ -210,7 +209,6 @@ function buildBadgesPdf({ badges, edition, program = null, plan = null, accent =
 
       for (const badge of badges) {
         doc.addPage({ size: [PAGE.width, PAGE.height], margin: 0 });
-        drawMarks(doc);
         const qr = qrMatrix(badge.url);
         PANELS.forEach((panel, index) => drawIdentity(doc, panel, { badge, accent: bandColor, qr, logo, measure, link: index === 0 }));
         // Lower half, turned by 180 degrees around its centre: drawn as an upright half sheet whose top edge is the fold.
@@ -226,4 +224,4 @@ function buildBadgesPdf({ badges, edition, program = null, plan = null, accent =
   });
 }
 
-module.exports = { HALF, MM, PAGE, QR_SIDE, buildBadgesPdf };
+module.exports = { EDGE_MARGIN, FOLD_MARGIN, HALF, MM, PAGE, QR_SIDE, SIDE_MARGIN, buildBadgesPdf };
