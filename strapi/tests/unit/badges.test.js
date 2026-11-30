@@ -363,7 +363,16 @@ const MM = 72 / 25.4;
 const A4 = { width: 595.28, height: 841.89 };
 const MID = A4.width / 2;
 const HALF = A4.height / 2; // pli horizontal : identité au-dessus, programme et rendez-vous (à l’envers) en dessous
-const MARGIN = 10 * MM; // marges d'une imprimante de bureau (D-13)
+// Fenêtres des porte-badges (Xylofutur, 30 novembre 2026) : 1,5 cm de part et d'autre de chaque volet, 3 cm du bord de la feuille,
+// 1,5 cm du pli horizontal. Rien ne s'imprime hors des quatre fenêtres.
+const SIDE_MARGIN = 15 * MM;
+const EDGE_MARGIN = 30 * MM;
+const FOLD_MARGIN = 15 * MM;
+const WINDOW_X = [[SIDE_MARGIN, MID - SIDE_MARGIN], [MID + SIDE_MARGIN, A4.width - SIDE_MARGIN]];
+const WINDOW_Y = [[EDGE_MARGIN, HALF - FOLD_MARGIN], [HALF + FOLD_MARGIN, A4.height - EDGE_MARGIN]];
+const within = (from, to, [low, high], slack = 0.5) => from >= low - slack && to <= high + slack;
+/** Le mot tient dans une des quatre fenêtres. */
+const inWindow = (word) => WINDOW_X.some((range) => within(word.x0, word.x1, range)) && WINDOW_Y.some((range) => within(word.y0, word.y1, range));
 const DPI = 150;
 
 const EDITION = { title: 'Journées de l’Innovation Filière Bois', date: '2026-12-03', city: 'Bordeaux' };
@@ -538,10 +547,7 @@ describe('buildBadgesPdf : rien ne déborde de son volet (T-66, pli en quatre)',
 
   function expectInsidePage(pages, label) {
     pages.forEach((words, index) => {
-      for (const word of words) {
-        assert.ok(word.x0 >= MARGIN - 0.5 && word.x1 <= A4.width - MARGIN + 0.5, `${label}, page ${index + 1}, « ${word.text} » hors des marges latérales (${word.x0.toFixed(1)} à ${word.x1.toFixed(1)})`);
-        assert.ok(word.y0 >= MARGIN - 0.5 && word.y1 <= A4.height - MARGIN + 0.5, `${label}, page ${index + 1}, « ${word.text} » hors des marges verticales (${word.y0.toFixed(1)} à ${word.y1.toFixed(1)})`);
-      }
+      for (const word of words) assert.ok(inWindow(word), `${label}, page ${index + 1}, « ${word.text} » hors des fenêtres (x ${word.x0.toFixed(1)} à ${word.x1.toFixed(1)}, y ${word.y0.toFixed(1)} à ${word.y1.toFixed(1)})`);
     });
   }
 
@@ -645,7 +651,7 @@ describe('buildBadgesPdf : rendez-vous et plan du lieu (T-68, F-99)', { skip }, 
       assert.ok(!wordsOf(words.filter((word) => word.y1 <= HALF)).includes('Vis-à-vis'), 'aucun rendez-vous sur les faces du haut');
       // Second volet une fois la moitié basse retournée : à gauche sur la feuille.
       for (const word of lower(words).filter((candidate) => candidate.text.startsWith('Vis-à-vis'))) assert.ok(word.x1 <= MID + 0.5, `« ${word.text} » hors de son volet`);
-      for (const word of words) assert.ok(word.x0 >= MARGIN - 0.5 && word.x1 <= A4.width - MARGIN + 0.5 && word.y1 <= A4.height - MARGIN + 0.5);
+      for (const word of words) assert.ok(inWindow(word), `« ${word.text} » hors des fenêtres`);
     });
   });
 
@@ -658,7 +664,7 @@ describe('buildBadgesPdf : rendez-vous et plan du lieu (T-68, F-99)', { skip }, 
       const left = Number(/(\d+) autres rendez-vous dans l’application/.exec(text)?.[1]);
       assert.ok(left > 0 && left < 40, text.slice(0, 300));
       assert.equal(many.filter((word) => word.text.startsWith('Vis-à-vis')).length, 40 - left, 'les rendez-vous montrés et le reste font le compte');
-      for (const word of many) assert.ok(word.y1 <= A4.height - MARGIN + 0.5 && (word.y1 <= HALF + 0.5 || word.y0 >= HALF - 0.5), `« ${word.text} » déborde`);
+      for (const word of many) assert.ok(inWindow(word), `« ${word.text} » déborde`);
     });
   });
 
@@ -692,7 +698,28 @@ describe('buildBadgesPdf : rendez-vous et plan du lieu (T-68, F-99)', { skip }, 
     assert.equal(placements.length, 3, 'deux logos et le plan');
     const planBox = placements.map((m) => ({ w: Number(m[1]), x: Number(m[3]) }))[2];
     assert.ok(planBox.x >= MID - 0.5, 'plan dans le second volet');
-    assert.ok(planBox.x + planBox.w <= A4.width - MARGIN + 0.5, 'plan dans les marges');
+    assert.ok(planBox.x >= MID + SIDE_MARGIN - 0.5 && planBox.x + planBox.w <= A4.width - SIDE_MARGIN + 0.5, 'plan dans la fenêtre de son volet');
+  });
+
+  it('rendu complet (nom long, programme, rendez-vous, plan) : tout est blanc hors des quatre fenêtres, ni repère de coupe ni repère de pli', async () => {
+    const person = badge(1, { firstName: 'Jean-Christophe', lastName: 'Montgolfier-Delacroix-XY', company: 'Société Coopérative Régionale des Industries du Bois', meetings: meetings(4) });
+    const pdf = await buildBadgesPdf({ badges: [person], edition: EDITION, program: { sessions, notes: [] }, plan: makePng({ width: 300, height: 200 }) });
+    await withFiles(pdf, ({ file, directory }) => {
+      const [image] = renderPages(file, directory);
+      const scale = DPI / 72;
+      const slack = 1.5; // anticrénelage au bord d'une fenêtre
+      const inside = (value, ranges) => ranges.some(([low, high]) => value >= low - slack && value <= high + slack);
+      const stray = [];
+      for (let row = 0; row < image.height; row += 1) {
+        for (let col = 0; col < image.width; col += 1) {
+          const x = (col + 0.5) / scale;
+          const y = (row + 0.5) / scale;
+          if (inside(x, WINDOW_X) && inside(y, WINDOW_Y)) continue;
+          if (image.data[row * image.width + col] < 245) stray.push(`${x.toFixed(0)},${y.toFixed(0)}`);
+        }
+      }
+      assert.equal(stray.length, 0, `pixels imprimés hors des fenêtres : ${stray.slice(0, 10).join(' ')}`);
+    });
   });
 
   it('trop de rendez-vous pour laisser 70 points : le plan est omis plutôt qu’écrasé', async () => {
