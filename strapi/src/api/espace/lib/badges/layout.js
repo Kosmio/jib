@@ -39,6 +39,10 @@ const COMPANY_SIZES = [14, 13, 12, 10, 9];
 const JOB_SIZES = [10.5, 10, 9, 8];
 const LINE = 1.18;
 const QR_CAPTION = 'Scannez le code pour ouvrir ma carte';
+// Blank badge (people registered on the spot): its QR code leads to the public page of the edition, not to a card.
+const BLANK_QR_CAPTION = 'Programme et intervenants de la journée';
+const BLANK_FIELDS = ['Prénom et nom', 'Entreprise', 'Fonction'];
+const BLANK_ROWS = 8;
 const MEETING_SIZE = 8.5;
 const MEETING_ROW = 2 * MEETING_SIZE * 1.22 + 5;
 const MEETING_TIME_WIDTH = 36;
@@ -83,7 +87,7 @@ function drawIdentity(doc, panel, { badge, accent, qr, logo, measure, link }) {
   drawQr(doc, qr, { x: qrX, y: qrY, side: QR_SIDE });
   if (link) doc.link(qrX, qrY, QR_SIDE, QR_SIDE, badge.url);
   const captionX = qrX + QR_SIDE + quiet + 12;
-  const captionLines = wrap(QR_CAPTION, 8, x + width - captionX, (text, size) => measure(text, size, false));
+  const captionLines = wrap(badge.blank ? BLANK_QR_CAPTION : QR_CAPTION, 8, x + width - captionX, (text, size) => measure(text, size, false));
   captionLines.forEach((line, index) =>
     doc.font('Helvetica').fontSize(8).fillColor(COLORS.muted).text(line, captionX, qrY + (QR_SIDE - captionLines.length * 10) / 2 + index * 10, { lineBreak: false }),
   );
@@ -98,6 +102,10 @@ function drawIdentity(doc, panel, { badge, accent, qr, logo, measure, link }) {
 
   // Centred between the logo and the band ; the sizes step down together until the three blocks fit that zone.
   const zone = { top: logoBottom + 10, bottom: bandTop - 10 };
+  if (badge.blank) {
+    drawWriteLines(doc, { x, width, top: zone.top, bottom: zone.bottom });
+    return;
+  }
   const heightOf = ({ block, before }) => before + block.lines.length * block.size * LINE;
   const fit = (sizes, step) => sizes.slice(Math.min(step, sizes.length - 1));
   const layoutAt = (step) =>
@@ -116,6 +124,16 @@ function drawIdentity(doc, panel, { badge, accent, qr, logo, measure, link }) {
     item.block.lines.forEach((line, index) => doc.font(item.font).fontSize(item.block.size).fillColor(item.color).text(line, x, y + index * item.block.size * LINE, { lineBreak: false }));
     y += item.block.lines.length * item.block.size * LINE;
   }
+}
+
+/** Blank badge: a small label and a rule to write on for each field, spread over the zone between the logo and the band. */
+function drawWriteLines(doc, { x, width, top, bottom }) {
+  const step = (bottom - top) / BLANK_FIELDS.length;
+  BLANK_FIELDS.forEach((label, index) => {
+    const rule = top + (index + 1) * step - 4;
+    doc.font('Helvetica').fontSize(7).fillColor(COLORS.muted).text(label, x, rule - step + 10, { lineBreak: false });
+    doc.save().lineWidth(0.6).strokeColor(COLORS.muted).moveTo(x, rule).lineTo(x + width, rule).stroke().restore();
+  });
 }
 
 /** Program of the edition on one face of the lower half, whose top edge is at `oy`. */
@@ -146,10 +164,27 @@ function drawProgram(doc, panel, oy, { edition, program, measure }) {
  * Confirmed meetings of the bearer on the other face of the lower half, as they stand when the badge is generated, then the plan of the
  * venue in the room left. Meetings that do not fit are counted in a closing line.
  */
-function drawMeetings(doc, panel, oy, { meetings, printedOn, plan, measure }) {
+function drawMeetings(doc, panel, oy, { meetings, printedOn, plan, measure, blank = false }) {
   const { x, width } = inner(panel);
   const { top, bottom } = boxOf(oy);
   doc.font('Display').fontSize(12).fillColor(COLORS.title).text('MES RENDEZ-VOUS', x, top, { lineBreak: false });
+  if (blank) {
+    // Blank badge: rules to write the meetings by hand, an hour column on the left, then the plan in the room left.
+    doc.font('Helvetica').fontSize(7.5).fillColor(COLORS.muted).text('Heure', x, top + 22, { lineBreak: false });
+    doc.font('Helvetica').fontSize(7.5).fillColor(COLORS.muted).text('Avec qui, où', x + MEETING_TIME_WIDTH, top + 22, { lineBreak: false });
+    let rule = top + 34;
+    doc.save().lineWidth(0.6).strokeColor(COLORS.muted);
+    for (let row = 0; row < BLANK_ROWS && rule + MEETING_ROW <= bottom; row += 1) {
+      rule += MEETING_ROW;
+      doc.moveTo(x, rule).lineTo(x + MEETING_TIME_WIDTH - 6, rule).moveTo(x + MEETING_TIME_WIDTH, rule).lineTo(x + width, rule).stroke();
+    }
+    doc.restore();
+    if (plan && bottom - rule - 28 >= PLAN_MIN_HEIGHT) {
+      doc.font('Display').fontSize(7).fillColor(COLORS.title).text('PLAN DU LIEU', x, rule + 10, { lineBreak: false });
+      doc.image(plan, x, rule + 24, { fit: [width, bottom - rule - 24] });
+    }
+    return;
+  }
   const notice = wrap(printable(`Confirmés au ${printedOn}. Agenda à jour dans l’application.`), 7.5, width, (text, size) => measure(text, size, false)).slice(0, 2);
   notice.forEach((line, index) => doc.font('Helvetica').fontSize(7.5).fillColor(COLORS.muted).text(line, x, top + 20 + index * 10, { lineBreak: false }));
 
@@ -186,6 +221,8 @@ function drawMeetings(doc, panel, oy, { meetings, printedOn, plan, measure }) {
  * PDF of the badges, one A4 page per badge, in the order given (F-97, F-98).
  *   badges: [{ firstName, lastName, jobTitle, company, type: 'participant'|'speaker'|'exhibitor_rep'|'organizer', url,
  *              meetings?: [{ time, name, detail }] }], the confirmed meetings of the bearer in the order of the day ;
+ *            or [{ blank: true, type, url }] for a badge filled in by hand on the spot: rules instead of the name, the company,
+ *            the function and the meetings, and `url` (the public page of the edition) behind the QR code ;
  *   edition: { title, date, city } ; program: { sessions, notes } of the program service (or null) ; plan: Buffer of a PNG or JPEG (or null) ;
  *   accent: hexadecimal colour wanted for the type band, replaced by the title colour when white text on it falls under AA ;
  *   printedAt: instant written above the meetings (they are those of that moment).
@@ -215,7 +252,7 @@ function buildBadgesPdf({ badges, edition, program = null, plan = null, accent =
         // Lower half, turned by 180 degrees around its centre: drawn as an upright half sheet whose top edge is the fold.
         doc.save().rotate(180, { origin: [MID, HALF * 1.5] });
         drawProgram(doc, PANELS[0], HALF, { edition, program, measure });
-        drawMeetings(doc, PANELS[1], HALF, { meetings: badge.meetings ?? [], printedOn, plan: planImage, measure });
+        drawMeetings(doc, PANELS[1], HALF, { meetings: badge.meetings ?? [], printedOn, plan: planImage, measure, blank: Boolean(badge.blank) });
         doc.restore();
       }
       doc.end();

@@ -771,6 +771,27 @@ describe('buildBadgesPdf : rendez-vous et plan du lieu (T-68, F-99)', { skip }, 
   });
 });
 
+describe('buildBadgesPdf : badge vierge, rempli à la main sur place', { skip }, () => {
+  const url = 'http://localhost:4321/editions/nouvelle-aquitaine-test';
+  const sessions = [{ start: '9h00', title: 'Ouverture', speakers: [{ name: 'Léa Ducasse' }] }];
+
+  it('lignes à remplir au lieu du nom, bandeau du type, QR vers la page de l’édition, programme au verso, tout dans les fenêtres', async () => {
+    const pdf = await buildBadgesPdf({ badges: [{ blank: true, type: 'speaker', url }], edition: EDITION, program: { sessions, notes: [] } });
+    const [page] = pdfPages(pdf);
+    assert.equal(page.uri, url, 'le QR et son annotation mènent à la page publique de l’édition');
+    await withFiles(pdf, ({ file, directory }) => {
+      const [words] = pdfWords(file);
+      const text = wordsOf(words);
+      for (const expected of ['Prénom et nom', 'Entreprise', 'Fonction', 'INTERVENANT', 'Programme et intervenants', 'PROGRAMME', 'Léa Ducasse', 'RENDEZ-VOUS', 'Heure']) assert.ok(text.includes(expected), `« ${expected} » absent`);
+      for (const absent of ['undefined', 'null', 'Aucun rendez-vous', 'Confirmés au', 'ma carte']) assert.ok(!text.includes(absent), `« ${absent} » présent`);
+      for (const word of words) assert.ok(inWindow(word), `« ${word.text} » hors des fenêtres`);
+      const [image] = renderPages(file, directory);
+      const read = readQr(image, page.rect, qrMatrix(url).size);
+      assert.deepEqual(read.rows, qrMatrix(url).rows, 'QR relu sur le rendu');
+    });
+  });
+});
+
 describe('buildBadgesPdf : dépendances et réseau (I-43)', () => {
   it('pdfkit fonctionne sans appel réseau (no-network préchargé) et rend un Buffer', async () => {
     const pdf = await buildBadgesPdf({ badges: [badge(1)], edition: EDITION });
